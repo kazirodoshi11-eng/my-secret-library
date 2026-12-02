@@ -163,15 +163,53 @@ button:hover {
     grid-column: span 2;
 }
 
-/* 9. Library Search and Filter */
-#searchInput {
-    max-width: 100%;
-    margin-bottom: 15px;
+/* 9. Library Header, Search, Filter & Sort */
+.library-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
 }
 
-#filterStatus {
-    max-width: 220px;
-    margin-bottom: 20px;
+.library-header h2 {
+    margin-bottom: 0;
+}
+
+.backup-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.secondary-btn {
+    background: var(--white);
+    color: #795c67;
+    border: 1px solid #eadde0;
+    padding: 10px 15px;
+    font-size: 13px;
+}
+
+.secondary-btn:hover {
+    background: var(--light-pink);
+}
+
+.library-controls {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+@media (max-width: 850px) {
+    .library-controls {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    #searchInput {
+        grid-column: 1 / -1;
+    }
 }
 
 /* 10. Book Grid */
@@ -257,6 +295,10 @@ button:hover {
     border-radius: 18px;
 }
 
+.empty-message p {
+    margin-bottom: 14px;
+}
+
 /* 13. Footer */
 footer {
     text-align: center;
@@ -298,9 +340,8 @@ footer {
         grid-column: span 1;
     }
 
-    #filterStatus {
-        margin-left: 0;
-        max-width: 100%;
+    .library-controls {
+        grid-template-columns: 1fr;
     }
 
     .book-grid {
@@ -450,6 +491,36 @@ footer {
     background: #decad0;
 }
 
+.modal-content-sm {
+    max-width: 400px;
+}
+
+.modal-message {
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* 16. Toast Notification */
+.toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: #795c67;
+    color: var(--white);
+    padding: 12px 18px;
+    border-radius: 14px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 10px 25px rgba(81, 70, 74, 0.22);
+    z-index: 1100;
+    max-width: calc(100% - 32px);
+}
+
+.toast[hidden] {
+    display: none;
+}
+
 @media (max-width: 650px) {
     .modal-content {
         padding: 22px 18px;
@@ -458,5 +529,12 @@ footer {
     .modal-row {
         grid-template-columns: 1fr;
         gap: 0;
+    }
+
+    .toast {
+        left: 16px;
+        right: 16px;
+        bottom: 16px;
+        text-align: center;
     }
 }
