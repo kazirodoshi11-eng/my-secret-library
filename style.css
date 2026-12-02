@@ -57,6 +57,52 @@ body {
     font-size: 15px;
 }
 
+.header-actions {
+    margin-top: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.user-badge {
+    background: rgba(255, 255, 255, 0.85);
+    color: #795c67;
+    border: 1px solid #eadde0;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.user-badge[hidden],
+.auth-btn[hidden],
+.secondary-btn[hidden] {
+    display: none;
+}
+
+.auth-btn,
+.install-btn {
+    padding: 10px 18px;
+    font-size: 13px;
+    box-shadow: var(--shadow);
+}
+
+.install-btn {
+    background: var(--white);
+    color: #795c67;
+    border: 1px solid #eadde0;
+}
+
+.install-btn:hover {
+    background: var(--light-pink);
+}
+
+.install-btn[hidden] {
+    display: none;
+}
+
 /* 4. Main Container */
 .container {
     width: 90%;
@@ -454,7 +500,8 @@ footer {
     transform: none;
 }
 
-#editForm label {
+#editForm label,
+#authForm label {
     display: block;
     font-size: 13px;
     font-weight: 600;
@@ -462,7 +509,8 @@ footer {
     margin: 12px 0 6px;
 }
 
-#editForm label:first-of-type {
+#editForm label:first-of-type,
+#authForm label:first-of-type {
     margin-top: 0;
 }
 
@@ -499,6 +547,88 @@ footer {
     color: var(--text);
     font-size: 14px;
     line-height: 1.5;
+}
+
+/* Auth Modal */
+.auth-subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 16px;
+}
+
+.auth-error {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: #fde8e8;
+    color: #a14b4b;
+    font-size: 13px;
+}
+
+.auth-error[hidden] {
+    display: none;
+}
+
+.auth-submit-btn,
+.google-btn {
+    width: 100%;
+    margin-top: 14px;
+}
+
+.google-btn {
+    margin-top: 0;
+    background: var(--white);
+    color: var(--text);
+    border: 1px solid #eadde0;
+}
+
+.google-btn:hover {
+    background: var(--light-pink);
+}
+
+.auth-links {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+}
+
+.text-link-btn {
+    background: transparent;
+    color: #9e6274;
+    padding: 4px 2px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.text-link-btn:hover {
+    background: transparent;
+    color: #795c67;
+    transform: none;
+    text-decoration: underline;
+}
+
+.auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    margin: 14px 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #eadde0;
+}
+
+.auth-switch {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
 }
 
 /* 16. Toast Notification */

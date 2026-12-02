@@ -46,6 +46,34 @@ const cancelDeleteBtn = document.getElementById("cancelDelete");
 const confirmDeleteBtn = document.getElementById("confirmDelete");
 
 const toast = document.getElementById("toast");
+const installAppBtn = document.getElementById("installAppBtn");
+
+const userBadge = document.getElementById("userBadge");
+const openAuthBtn = document.getElementById("openAuthBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const authModal = document.getElementById("authModal");
+const authModalTitle = document.getElementById("authModalTitle");
+const authSubtitle = document.getElementById("authSubtitle");
+const closeAuthModalBtn = document.getElementById("closeAuthModal");
+const authForm = document.getElementById("authForm");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authError = document.getElementById("authError");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
+const forgotPasswordBtn = document.getElementById("forgotPasswordBtn");
+const googleAuthBtn = document.getElementById("googleAuthBtn");
+const authSwitchText = document.getElementById("authSwitchText");
+const toggleAuthModeBtn = document.getElementById("toggleAuthModeBtn");
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAivV_vcbNNbisfcdzzY_6oa0RbTNvd824",
+  authDomain: "my-secret-library-f8737.firebaseapp.com",
+  projectId: "my-secret-library-f8737",
+  storageBucket: "my-secret-library-f8737.firebasestorage.app",
+  messagingSenderId: "157925004338",
+  appId: "1:157925004338:web:a9b9e00dd0480dab40d82b",
+  measurementId: "G-3QQXR0B9HS",
+};
 
 const VALID_STATUSES = ["Want to Read", "Reading", "Finished"];
 const SAMPLE_BOOKS = [
@@ -117,6 +145,8 @@ function normalizeBook(raw) {
     ? raw.status
     : "Want to Read";
 
+  const numericCreated = Number(raw.createdAt);
+
   return {
     id:
       typeof raw.id === "string" && raw.id.trim()
@@ -128,6 +158,7 @@ function normalizeBook(raw) {
     cover: safeCoverUrl(raw.cover),
     rating: clampRating(raw.rating),
     status: status,
+    createdAt: Number.isFinite(numericCreated) ? numericCreated : 0,
   };
 }
 
@@ -141,27 +172,100 @@ function showToast(message) {
   }, 3000);
 }
 
-// 2. Load books from LocalStorage
+// 2. Storage & Firebase State
+const STORAGE_KEY = "mySecretLibrary";
 let books = [];
+let currentUser = null;
+let unsubscribeBooks = null;
+let auth = null;
+let db = null;
+let fb = null;
+let authMode = "login";
 
-try {
-  const savedBooks = localStorage.getItem("mySecretLibrary");
-  const parsedBooks = savedBooks ? JSON.parse(savedBooks) : [];
-
-  if (Array.isArray(parsedBooks)) {
-    books = parsedBooks.map(normalizeBook).filter(Boolean);
+function readGuestBooks() {
+  try {
+    const savedBooks = localStorage.getItem(STORAGE_KEY);
+    const parsedBooks = savedBooks ? JSON.parse(savedBooks) : [];
+    return Array.isArray(parsedBooks)
+      ? parsedBooks.map(normalizeBook).filter(Boolean)
+      : [];
+  } catch (error) {
+    return [];
   }
-} catch (error) {
-  books = [];
 }
 
-// 3. Save books to LocalStorage
-function saveBooks() {
-  localStorage.setItem("mySecretLibrary", JSON.stringify(books));
+function loadGuestBooks() {
+  books = readGuestBooks();
 }
+
+function saveGuestBooks() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+}
+
+async function persistBook(book) {
+  if (currentUser && db && fb) {
+    await fb.setDoc(
+      fb.doc(db, "users", currentUser.uid, "books", book.id),
+      book,
+      { merge: true },
+    );
+    return;
+  }
+
+  const index = books.findIndex(function (item) {
+    return item.id === book.id;
+  });
+
+  if (index >= 0) {
+    books[index] = book;
+  } else {
+    books.push(book);
+  }
+
+  saveGuestBooks();
+  displayBooks();
+}
+
+async function persistManyBooks(newItems) {
+  if (newItems.length === 0) return;
+
+  if (currentUser && db && fb) {
+    for (let i = 0; i < newItems.length; i += 400) {
+      const batch = fb.writeBatch(db);
+      newItems.slice(i, i + 400).forEach(function (book) {
+        batch.set(
+          fb.doc(db, "users", currentUser.uid, "books", book.id),
+          book,
+          { merge: true },
+        );
+      });
+      await batch.commit();
+    }
+    return;
+  }
+
+  books = books.concat(newItems);
+  saveGuestBooks();
+  displayBooks();
+}
+
+async function removeBookFromStore(bookId) {
+  if (currentUser && db && fb) {
+    await fb.deleteDoc(fb.doc(db, "users", currentUser.uid, "books", bookId));
+    return;
+  }
+
+  books = books.filter(function (book) {
+    return book.id !== bookId;
+  });
+  saveGuestBooks();
+  displayBooks();
+}
+
+loadGuestBooks();
 
 // 4. Add a new book
-bookForm.addEventListener("submit", function (event) {
+bookForm.addEventListener("submit", async function (event) {
   event.preventDefault();
 
   const newBook = normalizeBook({
@@ -172,6 +276,7 @@ bookForm.addEventListener("submit", function (event) {
     cover: bookCover.value,
     rating: bookRating.value,
     status: bookStatus.value,
+    createdAt: Date.now(),
   });
 
   if (!newBook) {
@@ -179,13 +284,13 @@ bookForm.addEventListener("submit", function (event) {
     return;
   }
 
-  books.push(newBook);
-
-  saveBooks();
-  displayBooks();
-
-  bookForm.reset();
-  showToast("Book added to your library! 📚");
+  try {
+    await persistBook(newBook);
+    bookForm.reset();
+    showToast("Book added to your library! 📚");
+  } catch (error) {
+    showToast("Could not save book. Please check your connection.");
+  }
 });
 
 function updateCategoryFilter() {
@@ -219,17 +324,27 @@ function updateCategoryFilter() {
     : "All";
 }
 
-function loadSampleBooks() {
-  SAMPLE_BOOKS.forEach(function (sample) {
-    const normalized = normalizeBook(sample);
-    if (normalized) {
-      books.push(normalized);
-    }
-  });
+async function loadSampleBooks() {
+  const now = Date.now();
+  const samples = SAMPLE_BOOKS.map(function (sample, index) {
+    return normalizeBook({
+      id: generateBookId(),
+      title: sample.title,
+      author: sample.author,
+      category: sample.category,
+      cover: sample.cover,
+      rating: sample.rating,
+      status: sample.status,
+      createdAt: now + index,
+    });
+  }).filter(Boolean);
 
-  saveBooks();
-  displayBooks();
-  showToast("Sample books added to your shelf! ✨");
+  try {
+    await persistManyBooks(samples);
+    showToast("Sample books added to your shelf! ✨");
+  } catch (error) {
+    showToast("Could not load sample books right now.");
+  }
 }
 
 // 5. Display all books
@@ -260,7 +375,11 @@ function displayBooks() {
   const sortedBooks =
     sortBy === "newest" ? filteredBooks.slice().reverse() : filteredBooks.slice();
 
-  if (sortBy === "rating") {
+  if (sortBy === "newest") {
+    sortedBooks.sort(function (a, b) {
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  } else if (sortBy === "rating") {
     sortedBooks.sort(function (a, b) {
       return clampRating(b.rating) - clampRating(a.rating);
     });
@@ -412,20 +531,21 @@ function closeDeleteModal() {
   deleteModal.hidden = true;
 }
 
-confirmDeleteBtn.addEventListener("click", function () {
+confirmDeleteBtn.addEventListener("click", async function () {
   if (!pendingDeleteId) {
     closeDeleteModal();
     return;
   }
 
-  books = books.filter(function (book) {
-    return book.id !== pendingDeleteId;
-  });
+  const targetId = pendingDeleteId;
 
-  saveBooks();
-  displayBooks();
-  closeDeleteModal();
-  showToast("Book removed from your bookshelf.");
+  try {
+    await removeBookFromStore(targetId);
+    closeDeleteModal();
+    showToast("Book removed from your bookshelf.");
+  } catch (error) {
+    showToast("Could not remove book. Please check your connection.");
+  }
 });
 
 closeDeleteModalBtn.addEventListener("click", closeDeleteModal);
@@ -464,7 +584,7 @@ function closeEditModal() {
   editForm.reset();
 }
 
-editForm.addEventListener("submit", function (event) {
+editForm.addEventListener("submit", async function (event) {
   event.preventDefault();
 
   const book = books.find(function (item) {
@@ -484,19 +604,28 @@ editForm.addEventListener("submit", function (event) {
     return;
   }
 
-  book.title = nextTitle;
-  book.author = nextAuthor;
-  book.category = editCategory.value.trim() || "Uncategorized";
-  book.cover = safeCoverUrl(editCover.value);
-  book.status = VALID_STATUSES.includes(editStatus.value)
-    ? editStatus.value
-    : "Want to Read";
-  book.rating = clampRating(editRating.value);
+  const updatedBook = normalizeBook({
+    id: book.id,
+    title: nextTitle,
+    author: nextAuthor,
+    category: editCategory.value.trim() || "Uncategorized",
+    cover: safeCoverUrl(editCover.value),
+    status: VALID_STATUSES.includes(editStatus.value)
+      ? editStatus.value
+      : "Want to Read",
+    rating: clampRating(editRating.value),
+    createdAt: book.createdAt || Date.now(),
+  });
 
-  saveBooks();
-  displayBooks();
-  closeEditModal();
-  showToast("Book updated! 🌷");
+  if (!updatedBook) return;
+
+  try {
+    await persistBook(updatedBook);
+    closeEditModal();
+    showToast("Book updated! 🌷");
+  } catch (error) {
+    showToast("Could not update book. Please check your connection.");
+  }
 });
 
 closeEditModalBtn.addEventListener("click", closeEditModal);
@@ -515,6 +644,8 @@ document.addEventListener("keydown", function (event) {
     closeEditModal();
   } else if (!deleteModal.hidden) {
     closeDeleteModal();
+  } else if (!authModal.hidden) {
+    closeAuthModal();
   }
 });
 
@@ -567,7 +698,7 @@ importFileInput.addEventListener("change", function () {
 
   file
     .text()
-    .then(function (content) {
+    .then(async function (content) {
       const parsed = JSON.parse(content);
       if (!Array.isArray(parsed)) {
         throw new Error("Invalid backup format");
@@ -586,11 +717,15 @@ importFileInput.addEventListener("change", function () {
         }),
       );
 
-      let addedCount = 0;
+      const booksToAdd = [];
 
-      parsed.forEach(function (item) {
+      parsed.forEach(function (item, index) {
         const normalized = normalizeBook(item);
         if (!normalized) return;
+
+        if (!normalized.createdAt) {
+          normalized.createdAt = Date.now() + index;
+        }
 
         const key =
           normalized.title.toLowerCase() +
@@ -601,16 +736,14 @@ importFileInput.addEventListener("change", function () {
           return;
         }
 
-        books.push(normalized);
+        booksToAdd.push(normalized);
         existingIds.add(normalized.id);
         existingKeys.add(key);
-        addedCount += 1;
       });
 
-      if (addedCount > 0) {
-        saveBooks();
-        displayBooks();
-        showToast("Imported " + addedCount + " book(s)! ✨");
+      if (booksToAdd.length > 0) {
+        await persistManyBooks(booksToAdd);
+        showToast("Imported " + booksToAdd.length + " book(s)! ✨");
       } else {
         showToast("No new books found in that backup.");
       }
@@ -631,3 +764,348 @@ sortBooks.addEventListener("change", displayBooks);
 
 // 10. Display saved books when the website opens
 displayBooks();
+
+// 11. PWA Install Prompt & Service Worker
+let deferredInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", function (event) {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  installAppBtn.hidden = false;
+});
+
+installAppBtn.addEventListener("click", function () {
+  if (!deferredInstallPrompt) return;
+
+  deferredInstallPrompt.prompt();
+  deferredInstallPrompt.userChoice.then(function (choiceResult) {
+    if (choiceResult.outcome === "accepted") {
+      installAppBtn.hidden = true;
+    }
+    deferredInstallPrompt = null;
+  });
+});
+
+window.addEventListener("appinstalled", function () {
+  deferredInstallPrompt = null;
+  installAppBtn.hidden = true;
+  showToast("My Secret Library installed! 📲");
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {
+      // Ignore registration errors when opened via local file://
+    });
+  });
+}
+
+// 12. Firebase Authentication & Cloud Firestore Sync
+function setAuthError(message) {
+  if (!message) {
+    authError.textContent = "";
+    authError.hidden = true;
+    return;
+  }
+
+  authError.textContent = message;
+  authError.hidden = false;
+}
+
+function setAuthMode(mode) {
+  authMode = mode === "signup" ? "signup" : "login";
+  const isSignup = authMode === "signup";
+
+  authModalTitle.textContent = isSignup
+    ? "Create Account ✨"
+    : "Welcome Back 📚";
+  authSubtitle.textContent = isSignup
+    ? "Sign up to save your bookshelf safely in the cloud."
+    : "Log in to sync your bookshelf across all your devices.";
+  authSubmitBtn.textContent = isSignup ? "Create Account" : "Log In";
+  authPassword.setAttribute(
+    "autocomplete",
+    isSignup ? "new-password" : "current-password",
+  );
+  forgotPasswordBtn.hidden = isSignup;
+  authSwitchText.textContent = isSignup
+    ? "Already have an account?"
+    : "New to My Secret Library?";
+  toggleAuthModeBtn.textContent = isSignup ? "Log in" : "Create an account";
+  setAuthError("");
+}
+
+function openAuthModal(mode) {
+  setAuthMode(mode || "login");
+  authModal.hidden = false;
+  authEmail.focus();
+}
+
+function closeAuthModal() {
+  authModal.hidden = true;
+  authForm.reset();
+  setAuthError("");
+}
+
+function setAuthBusy(isBusy) {
+  authSubmitBtn.disabled = isBusy;
+  googleAuthBtn.disabled = isBusy;
+  forgotPasswordBtn.disabled = isBusy;
+}
+
+function formatAuthError(error) {
+  const code = error && error.code ? error.code : "";
+  switch (code) {
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return "Incorrect email or password.";
+    case "auth/email-already-in-use":
+      return "An account with this email already exists. Try logging in.";
+    case "auth/weak-password":
+      return "Password must be at least 6 characters.";
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/unauthorized-domain":
+      return "This domain is not authorized in Firebase Authentication settings.";
+    case "auth/operation-not-allowed":
+      return "This sign-in method is not enabled in Firebase Console yet.";
+    case "auth/popup-closed-by-user":
+      return "Sign-in popup was closed before completing.";
+    default:
+      return (error && error.message) || "Authentication failed. Please try again.";
+  }
+}
+
+function updateAuthUI(user) {
+  if (user) {
+    const label = user.displayName || user.email || "Reader";
+    userBadge.textContent = "Signed in as " + label;
+    userBadge.hidden = false;
+    openAuthBtn.hidden = true;
+    logoutBtn.hidden = false;
+  } else {
+    userBadge.textContent = "";
+    userBadge.hidden = true;
+    openAuthBtn.hidden = false;
+    logoutBtn.hidden = true;
+  }
+}
+
+async function migrateGuestBooksToCloud(uid) {
+  const guestBooks = readGuestBooks();
+  if (guestBooks.length === 0) return 0;
+
+  const colRef = fb.collection(db, "users", uid, "books");
+  const snapshot = await fb.getDocs(colRef);
+
+  const existingIds = new Set();
+  const existingKeys = new Set();
+
+  snapshot.forEach(function (docSnap) {
+    existingIds.add(docSnap.id);
+    const data = docSnap.data();
+    if (data && data.title && data.author) {
+      existingKeys.add(
+        String(data.title).toLowerCase() +
+          "::" +
+          String(data.author).toLowerCase(),
+      );
+    }
+  });
+
+  const toUpload = guestBooks.filter(function (book) {
+    const key = book.title.toLowerCase() + "::" + book.author.toLowerCase();
+    return !existingIds.has(book.id) && !existingKeys.has(key);
+  });
+
+  for (let i = 0; i < toUpload.length; i += 400) {
+    const batch = fb.writeBatch(db);
+    toUpload.slice(i, i + 400).forEach(function (book) {
+      batch.set(fb.doc(db, "users", uid, "books", book.id), book, {
+        merge: true,
+      });
+    });
+    await batch.commit();
+  }
+
+  localStorage.removeItem(STORAGE_KEY);
+  return toUpload.length;
+}
+
+function subscribeToCloudBooks(uid) {
+  if (unsubscribeBooks) {
+    unsubscribeBooks();
+    unsubscribeBooks = null;
+  }
+
+  const colRef = fb.collection(db, "users", uid, "books");
+  unsubscribeBooks = fb.onSnapshot(
+    colRef,
+    function (snapshot) {
+      const cloudBooks = [];
+      snapshot.forEach(function (docSnap) {
+        const normalized = normalizeBook(
+          Object.assign({}, docSnap.data(), { id: docSnap.id }),
+        );
+        if (normalized) {
+          cloudBooks.push(normalized);
+        }
+      });
+
+      books = cloudBooks;
+      displayBooks();
+    },
+    function () {
+      showToast("Could not sync with cloud library. Check Firestore rules.");
+    },
+  );
+}
+
+openAuthBtn.addEventListener("click", function () {
+  openAuthModal("login");
+});
+
+closeAuthModalBtn.addEventListener("click", closeAuthModal);
+
+authModal.addEventListener("click", function (event) {
+  if (event.target === authModal) {
+    closeAuthModal();
+  }
+});
+
+toggleAuthModeBtn.addEventListener("click", function () {
+  setAuthMode(authMode === "login" ? "signup" : "login");
+});
+
+authForm.addEventListener("submit", async function (event) {
+  event.preventDefault();
+
+  if (!auth || !fb) {
+    setAuthError("Cloud login is unavailable right now. Check your connection.");
+    return;
+  }
+
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+  if (!email || !password) return;
+
+  setAuthError("");
+  setAuthBusy(true);
+
+  try {
+    if (authMode === "signup") {
+      await fb.createUserWithEmailAndPassword(auth, email, password);
+      showToast("Account created! Welcome to My Secret Library ✨");
+    } else {
+      await fb.signInWithEmailAndPassword(auth, email, password);
+      showToast("Welcome back! 📚");
+    }
+    closeAuthModal();
+  } catch (error) {
+    setAuthError(formatAuthError(error));
+  } finally {
+    setAuthBusy(false);
+  }
+});
+
+googleAuthBtn.addEventListener("click", async function () {
+  if (!auth || !fb) {
+    setAuthError("Cloud login is unavailable right now. Check your connection.");
+    return;
+  }
+
+  setAuthError("");
+  setAuthBusy(true);
+
+  try {
+    const provider = new fb.GoogleAuthProvider();
+    await fb.signInWithPopup(auth, provider);
+    closeAuthModal();
+    showToast("Signed in with Google! ✨");
+  } catch (error) {
+    setAuthError(formatAuthError(error));
+  } finally {
+    setAuthBusy(false);
+  }
+});
+
+forgotPasswordBtn.addEventListener("click", async function () {
+  if (!auth || !fb) {
+    setAuthError("Cloud login is unavailable right now. Check your connection.");
+    return;
+  }
+
+  const email = authEmail.value.trim();
+  if (!email) {
+    setAuthError("Enter your email above first to reset your password.");
+    authEmail.focus();
+    return;
+  }
+
+  setAuthError("");
+  setAuthBusy(true);
+
+  try {
+    await fb.sendPasswordResetEmail(auth, email);
+    showToast("Password reset email sent! Check your inbox.");
+  } catch (error) {
+    setAuthError(formatAuthError(error));
+  } finally {
+    setAuthBusy(false);
+  }
+});
+
+logoutBtn.addEventListener("click", async function () {
+  if (!auth || !fb) return;
+
+  try {
+    await fb.signOut(auth);
+    showToast("Logged out.");
+  } catch (error) {
+    showToast("Could not log out. Please try again.");
+  }
+});
+
+async function initFirebase() {
+  try {
+    const [appMod, authMod, firestoreMod] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js"),
+      import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js"),
+    ]);
+
+    const app = appMod.initializeApp(FIREBASE_CONFIG);
+    auth = authMod.getAuth(app);
+    db = firestoreMod.getFirestore(app);
+    fb = Object.assign({}, authMod, firestoreMod);
+
+    authMod.onAuthStateChanged(auth, async function (user) {
+      currentUser = user;
+      updateAuthUI(user);
+
+      if (user) {
+        try {
+          const migrated = await migrateGuestBooksToCloud(user.uid);
+          if (migrated > 0) {
+            showToast("Synced " + migrated + " local book(s) to your account! ☁️");
+          }
+        } catch (error) {
+          // Proceed to cloud subscription even if migration fails
+        }
+        subscribeToCloudBooks(user.uid);
+      } else {
+        if (unsubscribeBooks) {
+          unsubscribeBooks();
+          unsubscribeBooks = null;
+        }
+        loadGuestBooks();
+        displayBooks();
+      }
+    });
+  } catch (error) {
+    // Offline or blocked CDN: app continues working in local guest mode
+  }
+}
+
+initFirebase();
