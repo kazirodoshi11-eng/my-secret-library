@@ -172,7 +172,6 @@ button:hover {
 #filterStatus {
     max-width: 220px;
     margin-bottom: 20px;
-    margin-left: 8px;
 }
 
 /* 10. Book Grid */
@@ -354,4 +353,110 @@ footer {
     font-size: 18px !important;
     letter-spacing: 2px;
     margin-top: 8px !important;
+}
+
+/* 15. Edit Book Modal */
+.modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(81, 70, 74, 0.45);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 1000;
+}
+
+.modal[hidden] {
+    display: none;
+}
+
+.modal-content {
+    background: var(--cream);
+    border: 1px solid #f4e9e9;
+    border-radius: 22px;
+    padding: 28px;
+    width: 100%;
+    max-width: 480px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 18px 45px rgba(120, 85, 95, 0.22);
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+}
+
+.modal-header h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 24px;
+    color: #795c67;
+    margin: 0;
+}
+
+.modal-close {
+    background: transparent;
+    color: var(--muted);
+    font-size: 24px;
+    line-height: 1;
+    padding: 4px 10px;
+    border-radius: 10px;
+}
+
+.modal-close:hover {
+    background: var(--light-pink);
+    color: var(--text);
+    transform: none;
+}
+
+#editForm label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #795c67;
+    margin: 12px 0 6px;
+}
+
+#editForm label:first-of-type {
+    margin-top: 0;
+}
+
+.modal-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.modal-actions button {
+    flex: 1;
+}
+
+.cancel-btn {
+    background: #eadde0;
+    color: var(--text);
+}
+
+.cancel-btn:hover {
+    background: #decad0;
+}
+
+@media (max-width: 650px) {
+    .modal-content {
+        padding: 22px 18px;
+    }
+
+    .modal-row {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
 }

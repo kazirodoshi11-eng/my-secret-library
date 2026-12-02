@@ -21,6 +21,26 @@ const totalBooks = document.getElementById("totalBooks");
 const readingBooks = document.getElementById("readingBooks");
 const finishedBooks = document.getElementById("finishedBooks");
 
+const editModal = document.getElementById("editModal");
+const editForm = document.getElementById("editForm");
+const editBookId = document.getElementById("editBookId");
+const editTitle = document.getElementById("editTitle");
+const editAuthor = document.getElementById("editAuthor");
+const editCategory = document.getElementById("editCategory");
+const editCover = document.getElementById("editCover");
+const editStatus = document.getElementById("editStatus");
+const editRating = document.getElementById("editRating");
+const closeEditModalBtn = document.getElementById("closeEditModal");
+const cancelEditBtn = document.getElementById("cancelEdit");
+
+const VALID_STATUSES = ["Want to Read", "Reading", "Finished"];
+
+function clampRating(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.min(5, Math.max(0, Math.round(numeric)));
+}
+
 // 2. Load books from LocalStorage
 let books = [];
 
@@ -50,7 +70,7 @@ bookForm.addEventListener("submit", function (event) {
     author: bookAuthor.value.trim(),
     category: bookCategory.value.trim() || "Uncategorized",
     cover: bookCover.value.trim(),
-    rating: Number(bookRating.value),
+    rating: clampRating(bookRating.value),
     status: bookStatus.value,
   };
 
@@ -159,7 +179,7 @@ function displayBooks() {
     const rating = document.createElement("p");
     rating.className = "book-rating";
 
-    const stars = Number(book.rating) || 0;
+    const stars = clampRating(book.rating);
     rating.textContent = "★".repeat(stars) + "☆".repeat(5 - stars);
 
     card.appendChild(rating);
@@ -212,7 +232,7 @@ function deleteBook(bookId) {
   displayBooks();
 }
 
-// Edit an existing book
+// Edit an existing book via modal
 function editBook(bookId) {
   const book = books.find(function (item) {
     return item.id === bookId;
@@ -220,47 +240,73 @@ function editBook(bookId) {
 
   if (!book) return;
 
-  const newTitle = prompt("Enter book title:", book.title);
+  editBookId.value = book.id;
+  editTitle.value = book.title || "";
+  editAuthor.value = book.author || "";
+  editCategory.value = book.category || "";
+  editCover.value = book.cover || "";
+  editStatus.value = VALID_STATUSES.includes(book.status)
+    ? book.status
+    : "Want to Read";
+  editRating.value = String(clampRating(book.rating));
 
-  if (newTitle === null) return;
+  editModal.hidden = false;
+  editTitle.focus();
+}
 
-  const newAuthor = prompt("Enter author name:", book.author);
+function closeEditModal() {
+  editModal.hidden = true;
+  editForm.reset();
+}
 
-  if (newAuthor === null) return;
+editForm.addEventListener("submit", function (event) {
+  event.preventDefault();
 
-  const newCategory = prompt("Enter category:", book.category);
+  const book = books.find(function (item) {
+    return item.id === editBookId.value;
+  });
 
-  if (newCategory === null) return;
-
-  const newStatus = prompt(
-    "Enter status: Want to Read, Reading, or Finished",
-    book.status,
-  );
-
-  if (newStatus === null) return;
-
-  const validStatuses = ["Want to Read", "Reading", "Finished"];
-
-  if (!validStatuses.includes(newStatus.trim())) {
-    alert("Please enter a valid reading status.");
+  if (!book) {
+    closeEditModal();
     return;
   }
 
-  if (!newTitle.trim() || !newAuthor.trim()) {
+  const nextTitle = editTitle.value.trim();
+  const nextAuthor = editAuthor.value.trim();
+
+  if (!nextTitle || !nextAuthor) {
     alert("Title and author cannot be empty.");
     return;
   }
 
-  book.title = newTitle.trim();
-  book.author = newAuthor.trim();
-  book.category = newCategory.trim() || "Uncategorized";
-  book.status = newStatus.trim();
+  book.title = nextTitle;
+  book.author = nextAuthor;
+  book.category = editCategory.value.trim() || "Uncategorized";
+  book.cover = editCover.value.trim();
+  book.status = VALID_STATUSES.includes(editStatus.value)
+    ? editStatus.value
+    : "Want to Read";
+  book.rating = clampRating(editRating.value);
 
   saveBooks();
   displayBooks();
+  closeEditModal();
+});
 
-  alert("Book updated successfully! 🌷");
-}
+closeEditModalBtn.addEventListener("click", closeEditModal);
+cancelEditBtn.addEventListener("click", closeEditModal);
+
+editModal.addEventListener("click", function (event) {
+  if (event.target === editModal) {
+    closeEditModal();
+  }
+});
+
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape" && !editModal.hidden) {
+    closeEditModal();
+  }
+});
 
 // 7. Update dashboard statistics
 function updateDashboard() {
